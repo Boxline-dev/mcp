@@ -2,6 +2,14 @@
 
 All notable changes to `@boxline/mcp`.
 
+## 3.2.0 (unreleased)
+
+Needs the Node SDK 3.4 (`@boxline/sdk` `^3.4.0`). Additions only.
+
+### Added
+
+- `web_crawl_start`: `urls` (more start pages, one crawl), `captcha: "solve"` and `screenshot`. Crawled pages in the answer show their description, Open Graph and Twitter tags and, with `screenshot`, the screenshot link.
+
 ## 3.1.0 (2026-10-14)
 
 `session_create` tells the truth about a refused credential, and `credentials_list` says which credentials a shell can

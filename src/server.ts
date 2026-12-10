@@ -598,7 +598,13 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
       if (pg.error) return `## ${pg.title ?? pg.url}\n${where}\nFailed: ${pg.error}`;
       if (pg.captcha) return `## ${pg.title ?? pg.url}\n${where}\nThe page showed a CAPTCHA (${pg.captcha}); it was not read.`;
       const body = pg.content ?? "";
-      return `## ${pg.title ?? pg.url}\n${where}\n\n${body.length > CRAWL_PAGE_CHARS ? `${body.slice(0, CRAWL_PAGE_CHARS)}\n[… page cut at ${CRAWL_PAGE_CHARS} characters]` : body}`;
+      const extra = [
+        pg.metadata?.description ? `Description: ${pg.metadata.description}` : "",
+        pg.social && Object.keys(pg.social.openGraph).length ? `Open Graph: ${JSON.stringify(pg.social.openGraph)}` : "",
+        pg.social && Object.keys(pg.social.twitter).length ? `Twitter: ${JSON.stringify(pg.social.twitter)}` : "",
+        pg.screenshotUrl ? `Screenshot (PNG, needs the API key): ${pg.screenshotUrl}` : "",
+      ].filter(Boolean).join("\n");
+      return `## ${pg.title ?? pg.url}\n${where}\n${extra ? `${extra}\n` : ""}\n${body.length > CRAWL_PAGE_CHARS ? `${body.slice(0, CRAWL_PAGE_CHARS)}\n[… page cut at ${CRAWL_PAGE_CHARS} characters]` : body}`;
     });
     const more =
       job.next ? `More pages: call web_crawl_get with crawlId "${job.id}" and after "${job.next}".`
@@ -612,14 +618,17 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
     {
       title: "Crawl a website",
       description:
-        "Crawl a website from a start URL (no session needed): follow its links, read each page in a real browser and return the pages as markdown, text or HTML. " +
-        "Respects robots.txt and stays on the start page's host unless sameHost is false. Waits up to waitSeconds (default 45) and returns the pages read so far; " +
+        "Crawl a website from a start URL (no session needed): follow its links, read each page in a real browser and return the pages as markdown, text or HTML. Each page also gives its description, Open Graph and Twitter tags. " +
+        "Several start pages (urls) make one crawl. Respects robots.txt and stays on the start page's host unless sameHost is false. Waits up to waitSeconds (default 45) and returns the pages read so far; " +
         "while it is still running, web_crawl_get gives the rest. Public pages only.",
       effect: "change",
       web: true,
     },
     {
       url: z.string(),
+      urls: z.array(z.string()).max(100).optional().describe("More start pages for the same crawl (up to 100; they share maxPages)"),
+      captcha: z.enum(["solve"]).optional().describe("\"solve\": try to solve a CAPTCHA on each page (uses the plan's solves)"),
+      screenshot: z.boolean().optional().describe("Take a PNG of each page; its link is in the answer (needs the API key to open)"),
       maxPages: z.number().int().min(1).max(1000).optional().describe("Pages to read, 1 to 1000 (default 20; the plan's crawl limit applies)"),
       maxDepth: z.number().int().min(0).max(10).optional().describe("Link depth from the start page, 0 to 10 (default 3)"),
       include: z.array(z.string()).max(20).optional().describe("Only follow URLs that match one of these regular expressions"),
@@ -629,7 +638,7 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
       waitSeconds: z.number().int().min(0).max(120).optional().describe("How long to wait for the crawl before answering (default 45)"),
     },
     async (a) => {
-      let job = await client.crawl.start({ url: a.url, maxPages: a.maxPages, maxDepth: a.maxDepth, include: a.include, exclude: a.exclude, sameHost: a.sameHost, format: a.format ?? "markdown" });
+      let job = await client.crawl.start({ url: a.url, urls: a.urls, captcha: a.captcha, screenshot: a.screenshot, maxPages: a.maxPages, maxDepth: a.maxDepth, include: a.include, exclude: a.exclude, sameHost: a.sameHost, format: a.format ?? "markdown" });
       const until = Date.now() + (a.waitSeconds ?? 45) * 1000;
       while (job.status === "running" && Date.now() < until) {
         await new Promise((r) => setTimeout(r, 2000));
