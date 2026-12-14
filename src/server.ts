@@ -629,7 +629,7 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
       urls: z.array(z.string()).max(100).optional().describe("More start pages for the same crawl (up to 100; they share maxPages)"),
       captcha: z.enum(["solve"]).optional().describe("\"solve\": try to solve a CAPTCHA on each page (uses the plan's solves)"),
       screenshot: z.boolean().optional().describe("Take a PNG of each page; its link is in the answer (needs the API key to open)"),
-      maxPages: z.number().int().min(1).max(1000).optional().describe("Pages to read, 1 to 1000 (default 20; the plan's crawl limit applies)"),
+      maxPages: z.number().int().min(1).max(100000).optional().describe("Pages to read, 1 to 100000 (default 20; the plan's crawl limit applies: Free 200, Hobby and Startup 1000, Scale none)"),
       maxDepth: z.number().int().min(0).max(10).optional().describe("Link depth from the start page, 0 to 10 (default 3)"),
       include: z.array(z.string()).max(20).optional().describe("Only follow URLs that match one of these regular expressions"),
       exclude: z.array(z.string()).max(20).optional().describe("Never follow URLs that match one of these regular expressions"),
