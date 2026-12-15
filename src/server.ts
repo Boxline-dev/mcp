@@ -629,6 +629,7 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
       urls: z.array(z.string()).max(100).optional().describe("More start pages for the same crawl (up to 100; they share maxPages)"),
       captcha: z.enum(["solve"]).optional().describe("\"solve\": try to solve a CAPTCHA on each page (uses the plan's solves)"),
       screenshot: z.boolean().optional().describe("Take a PNG of each page; its link is in the answer (needs the API key to open)"),
+      render: z.enum(["auto", "browser"]).optional().describe("auto (default): load pages without JavaScript and render in a full browser only the pages that need it (much faster); browser: always a full browser"),
       maxPages: z.number().int().min(1).max(100000).optional().describe("Pages to read, 1 to 100000 (default 20; the plan's crawl limit applies: Free 200, Hobby and Startup 1000, Scale none)"),
       maxDepth: z.number().int().min(0).max(10).optional().describe("Link depth from the start page, 0 to 10 (default 3)"),
       include: z.array(z.string()).max(20).optional().describe("Only follow URLs that match one of these regular expressions"),
@@ -638,7 +639,7 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
       waitSeconds: z.number().int().min(0).max(120).optional().describe("How long to wait for the crawl before answering (default 45)"),
     },
     async (a) => {
-      let job = await client.crawl.start({ url: a.url, urls: a.urls, captcha: a.captcha, screenshot: a.screenshot, maxPages: a.maxPages, maxDepth: a.maxDepth, include: a.include, exclude: a.exclude, sameHost: a.sameHost, format: a.format ?? "markdown" });
+      let job = await client.crawl.start({ url: a.url, urls: a.urls, captcha: a.captcha, screenshot: a.screenshot, render: a.render, maxPages: a.maxPages, maxDepth: a.maxDepth, include: a.include, exclude: a.exclude, sameHost: a.sameHost, format: a.format ?? "markdown" });
       const until = Date.now() + (a.waitSeconds ?? 45) * 1000;
       while (job.status === "running" && Date.now() < until) {
         await new Promise((r) => setTimeout(r, 2000));
