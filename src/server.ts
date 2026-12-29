@@ -132,7 +132,7 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
       description:
         "Create a new isolated session: a Chrome browser, a bash shell or both, and a shared /workspace disk. Returns its sessionId: pass it to every other session tool. " +
         "browser (default true) and shell (default true) choose the kind: browser: false with a shell is a shell-only session (no live view; the browser_* tools are refused). " +
-        "Optionally browse through a proxy: proxyType residential (home IPs) or datacenter, with proxyCountry (two letters) and, for residential, proxyCity. " +
+        "Optionally browse through a proxy: proxyType residential (home IPs) or datacenter, with proxyCountry (two letters; datacenter has about 50 countries, residential nearly all) and, for residential, proxyCity. " +
         "blockAds: refuse ad and tracker sites (faster, less clutter). cookieBanners: \"reject\" (default) answers cookie consent banners with Reject all, \"off\" leaves them. " +
         "profile: the id of a saved browser profile to start from (its cookies and logins); persistProfile saves what the session signs in to back into it when it ends. " +
         "timeout: seconds the session may run before it stops (at least 60; default the plan's longest, up to 1800); billing runs until it stops." +

@@ -4,6 +4,7 @@ All notable changes to `@boxline/mcp`.
 
 ## Unreleased
 
+- `session_create`: the description says where proxies have addresses; the API refuses other countries with the reason.
 - `web_crawl`: `render` input (`auto` by default: pages load without JavaScript and use a full browser only when needed; `browser` always renders in full).
 
 ## 3.2.0 (2026-12-11)
