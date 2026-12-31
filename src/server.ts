@@ -24,11 +24,19 @@ export interface ServerOptions {
 }
 
 const TEXT_LIMIT = 40_000;
-/** A crawl answer holds this many pages, each cut at this many characters, so it fits TEXT_LIMIT. */
+/** A crawl answer holds this many pages, each one's text cut at CRAWL_PAGE_CHARS and all of it (address, tags, text) at CRAWL_ENTRY_CHARS, so the line that says how to go on always fits TEXT_LIMIT. */
 const CRAWL_PAGES_PER_CALL = 10;
 const CRAWL_PAGE_CHARS = 3_500;
-/** What browser_act shows of one step's value (an evaluate result, extracted data), so many steps fit TEXT_LIMIT. */
+const CRAWL_ENTRY_CHARS = 3_800;
+/** A page's description and tags, so they never crowd out its text. */
+const CRAWL_TAGS_CHARS = 1_000;
+/** The most browser_act shows of one step's value (an evaluate result, extracted data). */
 const ACTION_VALUE_CHARS = 8_000;
+/** What all the steps of one browser_act answer share, so every step's line fits TEXT_LIMIT, the failed one (the last) too. */
+const ACTION_LINES_CHARS = 38_000;
+/** What shell_exec shows of a command's output: its start and, mostly, its end, where the errors are. */
+const EXEC_HEAD_CHARS = 10_000;
+const EXEC_TAIL_CHARS = 28_000;
 
 const INSTRUCTIONS =
   "Boxline gives you an isolated cloud machine: a Chrome browser, a bash shell and a /workspace disk (a session is a browser, a shell or both). " +
@@ -36,6 +44,21 @@ const INSTRUCTIONS =
   "web_fetch, web_search, web_screenshot, web_extract and the web_crawl tools need no session. Call session_stop when you are done: billing stops and session_resume brings the session back as it was.";
 
 const text = (s: string) => ({ content: [{ type: "text" as const, text: s.length > TEXT_LIMIT ? `${s.slice(0, TEXT_LIMIT)}\n[… truncated]` : s }] });
+const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}\n[… cut at ${max} characters]` : s);
+/** The lines, cut only when together they pass `total`: short ones stay whole and the long ones share the room that is left. */
+function fit(lines: string[], total: number): string[] {
+  if (lines.reduce((n, l) => n + l.length + 1, 0) <= total) return lines;
+  let room = total;
+  let left = lines.length;
+  let max = 0;
+  for (const n of lines.map((l) => l.length + 40).sort((a, b) => a - b)) { // 40: the line break and the note that says it was cut
+    max = Math.floor(room / left);
+    if (n > max) break;
+    room -= n;
+    left--;
+  }
+  return lines.map((l) => cut(l, max - 40));
+}
 /** The API refused a shell because there are none here: the plan has no shell sessions, or a local API does not run them. */
 const noShells = (err: unknown): err is BoxlineError =>
   err instanceof BoxlineError && (err.code === "shell_unavailable" || (err.code === "feature_not_in_plan" && /shell/i.test(err.message)));
@@ -120,7 +143,7 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
     if (v === undefined || v === null) return "";
     const body = r.action === "evaluate" ? (typeof v === "string" ? v : JSON.stringify(v)) : r.action === "extract" ? JSON.stringify(v.data) : r.action === "elements" ? (v.elements ?? "") : r.action === "tabs" ? JSON.stringify(v.tabs) : "";
     if (!body) return "";
-    return `\n${body.length > ACTION_VALUE_CHARS ? `${body.slice(0, ACTION_VALUE_CHARS)}\n[… cut at ${ACTION_VALUE_CHARS} characters]` : body}`;
+    return `\n${cut(body, ACTION_VALUE_CHARS)}`;
   };
 
   // ---------- sessions ----------
@@ -159,6 +182,9 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
       credentials: z.array(z.string()).max(50).optional().describe("Names of saved credentials to export into the shell (needs a shell)"),
     },
     async (a) => {
+      // Never dropped silently: the session would browse from another place than the one asked for.
+      if (!a.proxyType && (a.proxyCountry !== undefined || a.proxyCity !== undefined)) throw new Error("proxyCountry and proxyCity need proxyType: residential or datacenter");
+      if (a.proxyType === "datacenter" && a.proxyCity !== undefined) throw new Error("proxyCity is only for proxyType residential");
       const proxy = a.proxyType
         ? a.proxyType === "residential"
           ? { type: "residential" as const, country: a.proxyCountry, city: a.proxyCity }
@@ -305,7 +331,7 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
       }
       const s = await machine(a.sessionId);
       const results = await s.actions(a.actions as ActionItem[]);
-      const lines = results.map((r, i) => `${i + 1}. ${r.ok ? `${r.text ?? `${r.action} done`}${shown(r)}` : `Failed: ${why(r)}`}`);
+      const lines = fit(results.map((r, i) => `${i + 1}. ${r.ok ? `${r.text ?? `${r.action} done`}${shown(r)}` : `Failed: ${why(r)}`}`), ACTION_LINES_CHARS);
       const ok = results.every((r) => r.ok);
       return { ...text(lines.join("\n") || "(no steps)"), ...(ok ? {} : { isError: true }) };
     },
@@ -457,7 +483,9 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
     { sessionId, command: z.string(), timeoutMs: z.number().int().min(100).max(3_600_000).optional() },
     async (a) => {
       const r = await (await machine(a.sessionId)).exec(a.command, { timeoutMs: a.timeoutMs ?? 120_000 });
-      const out = [r.stdout, r.stderr].filter(Boolean).join("\n") || "(no output)";
+      const all = [r.stdout, r.stderr].filter(Boolean).join("\n") || "(no output)";
+      const hidden = all.length - EXEC_HEAD_CHARS - EXEC_TAIL_CHARS;
+      const out = hidden > 0 ? `${all.slice(0, EXEC_HEAD_CHARS)}\n[… ${hidden} characters not shown: write the output to a file to read all of it …]\n${all.slice(-EXEC_TAIL_CHARS)}` : all;
       return text(`${out}\n[exit code ${r.exitCode ?? "timeout"}]`);
     },
   );
@@ -591,8 +619,8 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
   async function crawlReport(id: string, after?: string): Promise<string> {
     const job = await client.crawl.get(id, { limit: CRAWL_PAGES_PER_CALL, after });
     const head =
-      `Crawl ${job.id} of ${job.url}: ${job.status}; ${job.pagesDone} pages read, ${job.pagesFailed} failed, ${job.skippedByRobots} skipped by robots.txt.` +
-      (job.error ? ` Error: ${job.error}` : "");
+      `Crawl ${job.id} of ${cut(job.url, 500)}: ${job.status}; ${job.pagesDone} pages read, ${job.pagesFailed} failed, ${job.skippedByRobots} skipped by robots.txt.` +
+      (job.error ? ` Error: ${cut(job.error, 300)}` : "");
     const pages = job.data.map((pg) => {
       const where = `${pg.finalUrl ?? pg.url} (${pg.status === null ? "no answer" : `HTTP ${pg.status}`}, depth ${pg.depth})`;
       if (pg.error) return `## ${pg.title ?? pg.url}\n${where}\nFailed: ${pg.error}`;
@@ -604,8 +632,9 @@ export function createServer(client: Boxline, opts: ServerOptions = {}): McpServ
         pg.social && Object.keys(pg.social.twitter).length ? `Twitter: ${JSON.stringify(pg.social.twitter)}` : "",
         pg.screenshotUrl ? `Screenshot (PNG, needs the API key): ${pg.screenshotUrl}` : "",
       ].filter(Boolean).join("\n");
-      return `## ${pg.title ?? pg.url}\n${where}\n${extra ? `${extra}\n` : ""}\n${body.length > CRAWL_PAGE_CHARS ? `${body.slice(0, CRAWL_PAGE_CHARS)}\n[… page cut at ${CRAWL_PAGE_CHARS} characters]` : body}`;
-    });
+      const tags = cut(extra, CRAWL_TAGS_CHARS);
+      return `## ${pg.title ?? pg.url}\n${where}\n${tags ? `${tags}\n` : ""}\n${body.length > CRAWL_PAGE_CHARS ? `${body.slice(0, CRAWL_PAGE_CHARS)}\n[… page cut at ${CRAWL_PAGE_CHARS} characters]` : body}`;
+    }).map((entry) => cut(entry, CRAWL_ENTRY_CHARS));
     const more =
       job.next ? `More pages: call web_crawl_get with crawlId "${job.id}" and after "${job.next}".`
       : job.status === "running" ? `The crawl is still running: call web_crawl_get with crawlId "${job.id}"${after ? ` and after "${after}"` : ""} in a few seconds.`

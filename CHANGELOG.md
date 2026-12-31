@@ -7,6 +7,13 @@ All notable changes to `@boxline/mcp`.
 - `session_create`: the description says where proxies have addresses; the API refuses other countries with the reason.
 - `web_crawl`: `render` input (`auto` by default: pages load without JavaScript and use a full browser only when needed; `browser` always renders in full).
 
+### Fixed
+
+- `shell_exec`: output over 40,000 characters lost its end and the exit code. It now shows the start, the end and always the exit code.
+- `web_crawl_start`, `web_crawl_get`: pages with long tags could push out the line with the cursor for the next pages. It is always there now.
+- `browser_act`: long values from earlier steps could push out later steps, the failed one included. Every step keeps its line.
+- `session_create`: `proxyCountry` or `proxyCity` without `proxyType`, and `proxyCity` with a datacenter proxy, were ignored without a word. They are now an error.
+
 ## 3.2.0 (2026-12-11)
 
 Needs the Node SDK 3.4 (`@boxline/sdk` `^3.4.0`). Additions only.
