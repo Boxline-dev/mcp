@@ -2,7 +2,11 @@
 
 All notable changes to `@boxline/mcp`.
 
-## Unreleased
+## 3.3.0 (2026-12-31)
+
+Long answers keep the parts that matter, and crawls can choose how pages are loaded.
+
+### Added
 
 - `session_create`: the description says where proxies have addresses; the API refuses other countries with the reason.
 - `web_crawl`: `render` input (`auto` by default: pages load without JavaScript and use a full browser only when needed; `browser` always renders in full).

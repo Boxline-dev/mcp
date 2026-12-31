@@ -1,6 +1,6 @@
 {
   "name": "@boxline/mcp",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "MCP server that gives AI agents Boxline browsers, shells and files.",
   "type": "module",
   "main": "dist/index.js",
